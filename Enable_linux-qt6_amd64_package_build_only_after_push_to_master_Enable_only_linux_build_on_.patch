@@ -1,0 +1,140 @@
+Subject: [PATCH] Enable linux-qt6 amd64 package build only after push to master
+Enable only linux build on push changeset
+Enable linux build package only for ubuntu 26.04
+---
+Index: .github/workflows/linux.yml
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/.github/workflows/linux.yml b/.github/workflows/linux.yml
+--- a/.github/workflows/linux.yml	(revision 137c608fa908ac1e942e323357398c8e98399dde)
++++ b/.github/workflows/linux.yml	(revision bb72087f74e2a73a80b6f7818286d68e3ed209c9)
+@@ -13,7 +13,7 @@
+     strategy:
+       fail-fast: false
+       matrix:
+-       os: [ubuntu-22.04, ubuntu-24.04]
++       os: [ubuntu-26.04]
+     runs-on: ${{ matrix.os }}
+     steps:
+       - uses: actions/checkout@v4
+Index: .github/workflows/sdrangel.yml
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/.github/workflows/sdrangel.yml b/.github/workflows/sdrangel.yml
+--- a/.github/workflows/sdrangel.yml	(revision bb72087f74e2a73a80b6f7818286d68e3ed209c9)
++++ b/.github/workflows/sdrangel.yml	(revision 6e60dd177f10f5fa3b1a32754f20b370394c02f5)
+@@ -16,6 +16,7 @@
+ 
+ jobs:
+   build:
++    if: ${{ false }}
+     name: ${{ matrix.config.name }}
+     runs-on: ${{ matrix.config.os }}
+     strategy:
+@@ -108,6 +109,7 @@
+           path: ${{ github.workspace }}/build/sdrangel-${{ steps.get_version.outputs.version }}-win64.exe
+ 
+   build_mac:
++    if: ${{ false }}
+     runs-on: macos-26
+     steps:
+       - uses: actions/checkout@v4
+@@ -140,6 +142,7 @@
+           make -j3
+ 
+   build_linux:
++    if: ${{ false }}
+     runs-on: ubuntu-24.04
+     permissions:
+       contents: read
+@@ -173,3 +176,13 @@
+       - name: Build SDRangel on Linux
+         run: |
+           debuild -i -us -uc -b
++      - name: Get version
++        id: get_version
++        run: echo "version=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
++      - name: Rename package
++        run: mv ../sdrangel_*_amd64.deb sdrangel_${{ steps.get_version.outputs.version }}_ubuntu-24.04_amd64.deb
++      - name: Upload artifact
++        uses: actions/upload-artifact@v4
++        with:
++          name: sdrangel_${{ steps.get_version.outputs.version }}_ubuntu-24.04_amd64.deb
++          path: sdrangel_${{ steps.get_version.outputs.version }}_ubuntu-24.04_amd64.deb
+Index: .github/workflows/linux-qt6.yml
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/.github/workflows/linux-qt6.yml b/.github/workflows/linux-qt6.yml
+--- a/.github/workflows/linux-qt6.yml	(revision e3fdf9d6d7203a99270a1e336103927a0ecf3711)
++++ b/.github/workflows/linux-qt6.yml	(revision 6e60dd177f10f5fa3b1a32754f20b370394c02f5)
+@@ -3,10 +3,9 @@
+ on:
+   push:
+     branches:
++      - master
+       - linux_github_release
+       - ubuntu-26.04
+-    tags:
+-      - 'v*'
+   workflow_dispatch:
+ 
+ jobs:
+@@ -19,9 +18,6 @@
+           - os: ubuntu-26.04
+             runner: ubuntu-26.04
+             arch: amd64
+-          - os: ubuntu-26.04
+-            runner: ubuntu-26.04-arm
+-            arch: arm64
+     runs-on: ${{ matrix.runner }}
+     steps:
+       - uses: actions/checkout@v4
+@@ -59,20 +55,20 @@
+             rsync -a --delete . /tmp/build/sdrangel/
+             cd /tmp/build/sdrangel
+             debuild -eQT_VERSION=6 -i -us -uc -b
+-            cp ../sdrangel_*_${{ matrix.arch }}.deb "$GITHUB_WORKSPACE"/
+           else
+             debuild -eQT_VERSION=6 -i -us -uc -b
+           fi
++          cp ../sdrangel_*_${{ matrix.arch }}.deb "$GITHUB_WORKSPACE"/
+       - name: Get version
+         id: get_version
+         run: |
+-            if [[ "${{github.ref_name}}" == "linux_github_release" ]]; then
+-                echo "version=$(echo ${{github.sha}} | cut -c1-7)" >> $GITHUB_OUTPUT
++            if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
++                echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+             else
+-                echo "version=$(echo ${{github.ref_name}} | cut -c2-)" >> $GITHUB_OUTPUT
++                echo "version=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+             fi
+       - name: Rename
+-        run: mv ../sdrangel_*_${{ matrix.arch }}.deb sdrangel_${{ steps.get_version.outputs.version }}_${{ matrix.os }}_${{ matrix.arch }}.deb
++        run: mv sdrangel_*_${{ matrix.arch }}.deb sdrangel_${{ steps.get_version.outputs.version }}_${{ matrix.os }}_${{ matrix.arch }}.deb
+       - name: Upload artifact
+         uses: actions/upload-artifact@v4
+         with:
+Index: debian/rules
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/debian/rules b/debian/rules
+--- a/debian/rules	(revision e3fdf9d6d7203a99270a1e336103927a0ecf3711)
++++ b/debian/rules	(revision 6e60dd177f10f5fa3b1a32754f20b370394c02f5)
+@@ -16,7 +16,7 @@
+ QT_CMAKE_OPTION := -DENABLE_QT6=OFF
+ QT_RUNTIME_DEPENDS := libqt5multimedia5-plugins, qtspeech5-speechd-plugin, qml-module-qtlocation, qml-module-qtpositioning, qml-module-qtquick-window2, qml-module-qtquick-dialogs, qml-module-qtquick-controls, qml-module-qtquick-controls2, qml-module-qtquick-layouts, qml-module-qtgraphicaleffects
+ else ifeq ($(QT_VERSION),6)
+-QT_CMAKE_OPTION := -DENABLE_QT6=ON -DENABLE_PERSEUS=OFF -DENABLE_BLADERF=OFF -DENABLE_MIRISDR=OFF -DENABLE_CHANNELRX_SIGMFFILESINK=OFF  
++QT_CMAKE_OPTION := -DENABLE_QT6=ON -DENABLE_PERSEUS=OFF -DENABLE_MIRISDR=OFF -DENABLE_CHANNELRX_SIGMFFILESINK=OFF
+ QT_RUNTIME_DEPENDS := qt6-speech-speechd-plugin, qt6-location-plugins, qml6-module-qtlocation, qml6-module-qtpositioning, qml6-module-qtquick-window, qml6-module-qtquick-dialogs, qml6-module-qtquick-controls, qml6-module-qtquick-layouts, qml6-module-qt5compat-graphicaleffects
+ else
+ $(error QT_VERSION must be either 5 or 6)
